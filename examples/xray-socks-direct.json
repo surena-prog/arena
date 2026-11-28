@@ -1,0 +1,15 @@
+{
+  "log": { "loglevel": "none" },
+  "inbounds": [
+    {
+      "tag": "zed-in",
+      "listen": "127.0.0.1",
+      "port": 1081,
+      "protocol": "socks",
+      "settings": { "auth": "noauth", "udp": false }
+    }
+  ],
+  "outbounds": [
+    { "tag": "direct", "protocol": "freedom", "settings": {} }
+  ]
+}

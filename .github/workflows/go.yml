@@ -1,0 +1,97 @@
+name: Go
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+# PR builds run untrusted code with read-only permissions and no signing keys.
+permissions:
+  contents: read
+
+concurrency:
+  group: go-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+env:
+  GOTOOLCHAIN: local
+
+jobs:
+  test:
+    name: Test (Linux, race and fuzz)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - name: Formatting
+        run: test -z "$(gofmt -l core cmd)"
+      - run: go vet ./...
+      - run: go test -race -cover ./... -timeout=5m
+      - run: go test ./core/engine -run='^$' -fuzz=FuzzInspect -fuzztime=5s -parallel=2
+      - run: go test ./core/packet -run='^$' -fuzz=FuzzPacket -fuzztime=5s -parallel=2
+      - run: go test ./core/socks5 -run='^$' -fuzz=FuzzRequest -fuzztime=5s -parallel=2
+      - name: Test archives, checksums and native CLI
+        run: python3 -m unittest discover -s scripts -v
+
+  windows-test:
+    name: Test (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - run: go vet ./...
+      - run: go test ./... -timeout=5m
+
+  package:
+    name: Package (${{ matrix.os }}/${{ matrix.arch }})
+    needs: [test, windows-test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: linux, arch: amd64}
+          - {os: linux, arch: arm64}
+          - {os: windows, arch: amd64}
+          - {os: windows, arch: arm64}
+          - {os: android, arch: arm64}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - name: Build and package (CGO disabled)
+        run: python3 scripts/package.py --os '${{ matrix.os }}' --arch '${{ matrix.arch }}'
+      - name: Upload test bundle
+        id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: zed-${{ matrix.os }}-${{ matrix.arch }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+      - name: Download instructions
+        env:
+          ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
+          TARGET: zed-${{ matrix.os }}-${{ matrix.arch }}
+        run: |
+          echo "### [$TARGET]($ARTIFACT_URL)" >> "$GITHUB_STEP_SUMMARY"
+          echo 'Contains an executable, example config, docs, build metadata and SHA-256 checksums. No xray/sing-box binaries or credentials are bundled.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Android is a CLI executable, not an APK or VPN application. See docs/testing-builds.md in the bundle.' >> "$GITHUB_STEP_SUMMARY"
