@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "profiles": [
+    {
+      "name": "http-split",
+      "filter": {
+        "tcp_ports": [
+          80
+        ],
+        "l7": [
+          "http"
+        ]
+      },
+      "fragment": {
+        "enable": true,
+        "mode": "split",
+        "pos": "sni_mid"
+      },
+      "obfs": {
+        "host_case": true,
+        "dom_case": false
+      }
+    },
+    {
+      "name": "tls-record",
+      "filter": {
+        "tcp_ports": [
+          443
+        ],
+        "l7": [
+          "tls"
+        ]
+      },
+      "fragment": {
+        "enable": true,
+        "mode": "tlsrec",
+        "pos": "sni_mid"
+      },
+      "obfs": {
+        "host_case": false,
+        "dom_case": false
+      }
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+/bin/
+/dist/
+/coverage.out
+/coverage.html
+/config.json
+*.test
+*.exe
+# Local native backend configs may contain proxy node credentials.
+/backend.json
+/xray.json
+/sing-box.json
+/secrets/
+__pycache__/
+*.pyc
